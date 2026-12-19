@@ -26,6 +26,7 @@ import com.rtbishop.look4sat.core.domain.predict.SPEED_OF_LIGHT
 import com.rtbishop.look4sat.core.domain.repository.IRadioController
 import com.rtbishop.look4sat.core.domain.repository.IRadioTrackingService
 import com.rtbishop.look4sat.core.domain.repository.ISatelliteRepo
+import com.rtbishop.look4sat.core.domain.repository.ISdrReceiver
 import com.rtbishop.look4sat.core.domain.repository.ISettingsRepo
 import com.rtbishop.look4sat.core.domain.repository.RadioTrackingState
 import com.rtbishop.look4sat.core.domain.utility.TransponderMapper
@@ -43,7 +44,8 @@ class RadioTrackingService(
     private val appScope: CoroutineScope,
     private val bluetoothManager: BluetoothManager,
     private val satelliteRepo: ISatelliteRepo,
-    private val settingsRepo: ISettingsRepo
+    private val settingsRepo: ISettingsRepo,
+    private val sdrReceiver: ISdrReceiver
 ) : IRadioTrackingService {
 
     private val tag = "RadioTracking"
@@ -69,6 +71,22 @@ class RadioTrackingService(
         val isSplit    = isIcom && rcSettings.splitMode
 
         Log.i(tag, "connectRadios model=${rcSettings.radioModel} split=$isSplit TX=$txAddr RX=$rxAddr")
+
+        if (rcSettings.radioModel == RadioControlSettings.MODEL_RTL_SDR) {
+            // Receive only: the RTL-SDR is the RX radio, there is no TX radio
+            txController = null
+            rxController = sdrReceiver
+            _state.update { it.copy(errorMessage = null) }
+            val rxOk = sdrReceiver.connect()
+            _state.update {
+                it.copy(
+                    txConnected = false,
+                    rxConnected = rxOk,
+                    errorMessage = if (!rxOk) sdrReceiver.state.value.errorMessage ?: "Could not connect to the RTL-SDR" else null
+                )
+            }
+            return
+        }
 
         if (isSplit) {
             // Single-radio split mode: only TX slot is used

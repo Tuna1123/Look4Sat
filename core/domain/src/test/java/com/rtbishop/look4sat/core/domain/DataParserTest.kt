@@ -240,6 +240,24 @@ class DataParserTest {
     }
 
     @Test
+    fun `Given temporary NORAD ID with follow ID files radio under the real one at its drifted frequency`() = runTest(testDispatcher) {
+        val json = """[{"uuid":"t","description":"Mode U - GFSK9k6","alive":true,"downlink_low":401025000,
+            "downlink_high":null,"downlink_drifted":401021500,"mode":"GFSK","norad_cat_id":98515,"norad_follow_id":66766}]"""
+        val radio = dataParser.parseJSONStream(json.byteInputStream())[0]
+        assert(radio.catnum == 66766)
+        assert(radio.downlinkLow == 401021500L)
+        assert(radio.downlinkHigh == null)
+    }
+
+    @Test
+    fun `Given radio without follow ID keeps its own NORAD ID`() = runTest(testDispatcher) {
+        val json = """[{"uuid":"b","downlink_low":401360000,"mode":"GMSK","norad_cat_id":62611,"norad_follow_id":null}]"""
+        val radio = dataParser.parseJSONStream(json.byteInputStream())[0]
+        assert(radio.catnum == 62611)
+        assert(radio.downlinkLow == 401360000L)
+    }
+
+    @Test
     fun `Given invalid JSON stream returns empty list`() = runTest(testDispatcher) {
         assert(dataParser.parseJSONStream(invalidJSONStream).isEmpty())
     }

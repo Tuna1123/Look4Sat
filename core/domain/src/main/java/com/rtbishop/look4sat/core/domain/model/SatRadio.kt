@@ -34,5 +34,21 @@ data class SatRadio(
     @SerialName("uplink_high") val uplinkHigh: Long? = null,
     @SerialName("uplink_mode") val uplinkMode: String? = null,
     @SerialName("invert") val isInverted: Boolean = false,
-    @SerialName("norad_cat_id") val catnum: Int? = null
-)
+    @SerialName("norad_cat_id") val catnum: Int? = null,
+    /** SatNOGS: the real catalogue number a temporary (90000+) NORAD ID follows; the TLEs come under it. */
+    @SerialName("norad_follow_id") val followCatnum: Int? = null,
+    /** SatNOGS: the downlink actually observed when the satellite is known to drift off its nominal frequency. */
+    @SerialName("downlink_drifted") val downlinkDrifted: Long? = null
+) {
+    /** File the transceiver under the satellite the orbit belongs to, at the frequency it is really heard on. */
+    fun resolved(): SatRadio {
+        val drift = if (downlinkDrifted != null && downlinkLow != null && downlinkDrifted > 0) downlinkDrifted - downlinkLow else 0L
+        return copy(
+            catnum = followCatnum?.takeIf { it > 0 } ?: catnum,
+            downlinkLow = downlinkLow?.plus(drift),
+            downlinkHigh = downlinkHigh?.plus(drift),
+            followCatnum = null,
+            downlinkDrifted = null
+        )
+    }
+}

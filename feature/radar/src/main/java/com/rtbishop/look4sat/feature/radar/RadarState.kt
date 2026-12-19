@@ -21,6 +21,8 @@ import com.rtbishop.look4sat.core.domain.model.SatRadio
 import com.rtbishop.look4sat.core.domain.predict.CelestialComputer
 import com.rtbishop.look4sat.core.domain.predict.OrbitalPass
 import com.rtbishop.look4sat.core.domain.predict.OrbitalPos
+import com.rtbishop.look4sat.core.domain.repository.SdrState
+import com.rtbishop.look4sat.core.domain.sdr.SdrMode
 import com.rtbishop.look4sat.core.domain.sstv.SstvFrame
 import com.rtbishop.look4sat.core.domain.sstv.SstvQualityMetrics
 
@@ -64,7 +66,10 @@ data class RadarState(
     val transceivers: TransceiverSubState = TransceiverSubState(),
     val radioControl: RadioControlSubState = RadioControlSubState(),
     val sstv: SstvSubState = SstvSubState(),
-    val calculatorOffsetKHz: String = ""
+    val calculatorOffsetKHz: String = "",
+    /** The radio in the settings is an RTL-SDR: show the receiver page. */
+    val isSdr: Boolean = false,
+    val sdr: SdrState = SdrState()
 )
 
 enum class SstvStatus { Idle, Recording }
@@ -99,6 +104,16 @@ sealed interface RadarAction {
     data object SstvReset : RadarAction
     data class SstvSelectMode(val modeName: String) : RadarAction
     data class SstvPermissionResult(val granted: Boolean) : RadarAction
+
+    // RTL-SDR receiver actions
+    data class SdrSetMode(val mode: SdrMode) : RadarAction
+    data class SdrSetGain(val tenthDb: Int) : RadarAction
+    data class SdrSetVolume(val volume: Float) : RadarAction
+    data class SdrSetSquelch(val db: Float) : RadarAction
+    data class SdrSetBiasTee(val enabled: Boolean) : RadarAction
+    data class SdrSetPpm(val ppm: Int) : RadarAction
+    data class SdrSetFineOffset(val offsetHz: Long) : RadarAction
+    data object SdrToggleRecording : RadarAction
 
     // Calculator actions
     data class ChangeCalculatorOffset(val offsetKHz: String) : RadarAction

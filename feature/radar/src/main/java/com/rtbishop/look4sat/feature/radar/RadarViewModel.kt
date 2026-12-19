@@ -18,6 +18,9 @@
 package com.rtbishop.look4sat.feature.radar
 
 import android.util.Log
+import com.rtbishop.look4sat.core.domain.repository.ISdrReceiver
+import com.rtbishop.look4sat.core.domain.sdr.SdrMode
+import com.rtbishop.look4sat.core.domain.model.RadioControlSettings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -67,8 +70,13 @@ class RadarViewModel(
     private val trackingService: IRadioTrackingService,
     private val audioCapture: IAudioCapture,
     private val saveImage: ISaveImage,
-    private val showToast: IShowToast
+    private val showToast: IShowToast,
+    private val sdr: ISdrReceiver
 ) : ViewModel() {
+
+    /** Spectrum lines for the waterfall, kept out of [uiState] so 15 updates a second redraw only the waterfall. */
+    val sdrSpectrum: StateFlow<FloatArray> = sdr.spectrum
+    val sdrSpanHz: Int = sdr.spectrumSpanHz
 
     private var stationPos = settingsRepo.stationPosition.value
     private var magDeclination = sensorsRepo.getMagDeclination(stationPos)
@@ -104,6 +112,24 @@ class RadarViewModel(
         collectStationPositionChanges()
         collectPassAndStartTickLoop()
         collectRadioTrackingState()
+        collectSdrState()
+    }
+
+    private fun collectSdrState() {
+        viewModelScope.launch {
+            settingsRepo.radioControlSettings.collect { rc ->
+                _uiState.update { it.copy(isSdr = rc.radioModel == RadioControlSettings.MODEL_RTL_SDR) }
+            }
+        }
+        viewModelScope.launch { sdr.state.collect { s -> _uiState.update { it.copy(sdr = s) } } }
+    }
+
+    /** Without tracking the receiver sits on the nominal downlink; the tracker takes over once started. */
+    private fun tuneSdrTo(radio: SatRadio) {
+        if (!_uiState.value.isSdr || trackingService.state.value.isActive) return
+        val freq = radio.downlinkLow ?: return
+        sdr.tune(if (radio.downlinkHigh != null && radio.downlinkHigh!! > freq) (freq + radio.downlinkHigh!!) / 2 else freq)
+        sdr.setSdrMode(SdrMode.fromSatMode(radio.downlinkMode))
     }
 
     // Starts sensor collection if not already running.
@@ -295,7 +321,10 @@ class RadarViewModel(
                 // Only update the tracking service when selecting a different transponder to
                 // avoid resetting a user-adjusted TX base on re-expand
                 if (!isTogglingOff) {
-                    transponders.find { it.uuid == action.uuid }?.let { trackingService.setTransponder(it) }
+                    transponders.find { it.uuid == action.uuid }?.let {
+                        trackingService.setTransponder(it)
+                        tuneSdrTo(it)
+                    }
                 }
             }
             is RadarAction.SetTxFrequency -> trackingService.setTxBaseFrequency(action.frequencyHz)
@@ -312,6 +341,21 @@ class RadarViewModel(
                 }
             }
             RadarAction.ConnectRadios -> viewModelScope.launch { trackingService.connectRadios() }
+            is RadarAction.SdrSetMode -> sdr.setSdrMode(action.mode)
+            is RadarAction.SdrSetGain -> sdr.setGain(action.tenthDb)
+            is RadarAction.SdrSetVolume -> sdr.setVolume(action.volume)
+            is RadarAction.SdrSetSquelch -> sdr.setSquelch(action.db)
+            is RadarAction.SdrSetBiasTee -> sdr.setBiasTee(action.enabled)
+            is RadarAction.SdrSetPpm -> sdr.setPpm(action.ppm)
+            is RadarAction.SdrSetFineOffset -> sdr.setFineOffset(action.offsetHz)
+            RadarAction.SdrToggleRecording -> {
+                if (sdr.state.value.isRecording) {
+                    sdr.stopRecording()
+                    sdr.state.value.recordingName?.let { showToast("Saved ${it.substringAfterLast('/')}") }
+                } else {
+                    sdr.startRecording(_uiState.value.currentPass?.name ?: "sdr")
+                }
+            }
             RadarAction.DisconnectRadios -> viewModelScope.launch { trackingService.disconnectRadios() }
 
             // SSTV actions
@@ -535,7 +579,8 @@ class RadarViewModel(
                     trackingService = container.radioTrackingService,
                     audioCapture = container.provideAudioCapture(),
                     saveImage = container.provideSaveImage(),
-                    showToast = container.provideShowToast()
+                    showToast = container.provideShowToast(),
+                    sdr = container.sdrReceiver
                 )
             }
         }

@@ -31,6 +31,7 @@ interface IMainContainer {
     val databaseRepo: IDatabaseRepo
     val amSatRepo: IAmSatRepository
     val radioTrackingService: IRadioTrackingService
+    val sdrReceiver: ISdrReceiver
     fun provideAddToCalendar(): IAddToCalendar
     fun provideShowToast(): IShowToast
     fun provideBluetoothReporter(): IReporter

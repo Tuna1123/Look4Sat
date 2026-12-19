@@ -82,6 +82,7 @@ import kotlinx.coroutines.launch
 private enum class RadarPage(val title: String) {
     Transceivers("Transceivers"),
     Calculator("Calculator"),
+    Sdr("RTL-SDR"),
     Sstv("SSTV")
 }
 
@@ -122,6 +123,8 @@ fun RadarDestination(navigateUp: () -> Unit) {
     }
     RadarScreen(
         uiState, viewModel.timeNow, viewModel::onAction, navigateUp,
+        sdrSpectrum = viewModel.sdrSpectrum,
+        sdrSpanHz = viewModel.sdrSpanHz,
         requestMicPermission = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
         requestSaveImage = {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
@@ -142,6 +145,8 @@ private fun RadarScreen(
     timeNow: StateFlow<Long>,
     onAction: (RadarAction) -> Unit,
     navigateUp: () -> Unit,
+    sdrSpectrum: StateFlow<FloatArray>,
+    sdrSpanHz: Int,
     requestMicPermission: () -> Unit,
     requestSaveImage: () -> Unit
 ) {
@@ -174,11 +179,11 @@ private fun RadarScreen(
         }
         if (isVertical) {
             RadarCard(uiState, Modifier.weight(1f))
-            PagerCard(uiState, onAction, requestMicPermission, requestSaveImage, Modifier.weight(1f))
+            PagerCard(uiState, onAction, sdrSpectrum, sdrSpanHz, requestMicPermission, requestSaveImage, Modifier.weight(1f))
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 RadarCard(uiState, Modifier.weight(1f))
-                PagerCard(uiState, onAction, requestMicPermission, requestSaveImage, Modifier.weight(1f))
+                PagerCard(uiState, onAction, sdrSpectrum, sdrSpanHz, requestMicPermission, requestSaveImage, Modifier.weight(1f))
             }
         }
     }
@@ -188,6 +193,8 @@ private fun RadarScreen(
 private fun PagerCard(
     uiState: RadarState,
     onAction: (RadarAction) -> Unit,
+    sdrSpectrum: StateFlow<FloatArray>,
+    sdrSpanHz: Int,
     requestMicPermission: () -> Unit,
     requestSaveImage: () -> Unit,
     modifier: Modifier = Modifier
@@ -195,10 +202,11 @@ private fun PagerCard(
     val hasCalculatorPage = remember(uiState.transceivers.transmitters) {
         uiState.transceivers.transmitters.any(DopplerFrequencyCalculator::isNamedLinearTransponder)
     }
-    val pages = remember(hasCalculatorPage) {
+    val pages = remember(hasCalculatorPage, uiState.isSdr) {
         buildList {
             add(RadarPage.Transceivers)
             if (hasCalculatorPage) add(RadarPage.Calculator)
+            if (uiState.isSdr) add(RadarPage.Sdr)
             add(RadarPage.Sstv)
         }
     }
@@ -239,6 +247,14 @@ private fun PagerCard(
                         orbitalPos = uiState.orbitalPos,
                         onAction = onAction,
                         calculatorOffsetKHz = uiState.calculatorOffsetKHz
+                    )
+                    RadarPage.Sdr -> SdrPage(
+                        sdr = uiState.sdr,
+                        radio = uiState.transceivers.transmitters.find { it.uuid == uiState.transceivers.selectedUuid },
+                        isTracking = uiState.radioControl.isTracking,
+                        spectrum = sdrSpectrum,
+                        spanHz = sdrSpanHz,
+                        onAction = onAction
                     )
                     RadarPage.Sstv -> SstvPage(
                         sstv = uiState.sstv,

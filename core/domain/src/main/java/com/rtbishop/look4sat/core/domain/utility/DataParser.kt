@@ -60,7 +60,7 @@ class DataParser(private val dispatcher: CoroutineDispatcher) {
         runCatching {
             val root = json.parseToJsonElement(stream.bufferedReader().readText())
             (root as? JsonArray)?.mapNotNull { element ->
-                runCatching { json.decodeFromJsonElement<SatRadio>(element) }
+                runCatching { json.decodeFromJsonElement<SatRadio>(element).resolved() }
                     .onFailure { println("JSON parsing exception: $it") }
                     .getOrNull()
             } ?: emptyList()

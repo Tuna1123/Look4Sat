@@ -708,7 +708,14 @@ fun RadioControlDialog(
     val selectingFor = rememberSaveable { mutableStateOf("") } // "tx", "rx", or ""
 
     val isIcom = radioModel.value == RadioControlSettings.MODEL_ICOM_IC705
+    val isRtlSdr = radioModel.value == RadioControlSettings.MODEL_RTL_SDR
     val isSingleRadio = isIcom && splitMode.value
+
+    // A Bluetooth MAC is no rtl_tcp address: start from the local SDR driver
+    if (isRtlSdr && (rxAddress.value.isBlank() || rxAddress.value.count { it == ':' } > 1)) {
+        rxAddress.value = RadioControlSettings.DEFAULT_RTL_TCP
+        rxName.value = "RTL-SDR"
+    }
 
     // Reset split mode when switching away from IC-705
     if (!isIcom && splitMode.value) splitMode.value = false
@@ -724,9 +731,9 @@ fun RadioControlDialog(
             RadioControlSettings(
                 enabled = enabled.value,
                 radioModel = radioModel.value,
-                txRadioAddress = txAddress.value,
+                txRadioAddress = if (isRtlSdr) "" else txAddress.value,
                 rxRadioAddress = if (isSingleRadio) "" else rxAddress.value,
-                txRadioName = txName.value,
+                txRadioName = if (isRtlSdr) "" else txName.value,
                 rxRadioName = if (isSingleRadio) "" else rxName.value,
                 baudRate = baudRate.intValue,
                 splitMode = splitMode.value
@@ -779,6 +786,10 @@ fun RadioControlDialog(
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
+
+            if (isRtlSdr) {
+                RtlSdrSettings(address = rxAddress.value, onAddress = { rxAddress.value = it }, enabled = enabled.value)
+            } else {
 
             val isSplitModeAvailable = enabled.value && isIcom
             val splitModeLabelColor = if (isSplitModeAvailable) {
@@ -900,6 +911,7 @@ fun RadioControlDialog(
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
+            }
         }
     }
 }
@@ -908,7 +920,28 @@ private fun compactRadioModelLabel(model: String): String = when (model) {
     RadioControlSettings.MODEL_YAESU_FT817 -> "FT-817/818"
     RadioControlSettings.MODEL_YAESU_FT857 -> "FT-857/897"
     RadioControlSettings.MODEL_ICOM_IC705 -> "IC-705"
+    RadioControlSettings.MODEL_RTL_SDR -> "RTL-SDR"
     else -> model
+}
+
+@Composable
+private fun RtlSdrSettings(address: String, onAddress: (String) -> Unit, enabled: Boolean) {
+    Text(
+        text = "Receive only. Plug the dongle in with a USB OTG adapter and install the free \"SDR driver\" app " +
+            "(marto.rtl_tcp_andro); Look4Sat starts it and follows the Doppler shift itself.",
+        fontSize = 13.sp
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    OutlinedTextField(
+        value = address,
+        onValueChange = onAddress,
+        enabled = enabled,
+        singleLine = true,
+        label = { Text("rtl_tcp address (host:port)") },
+        supportingText = { Text("127.0.0.1:1234 = dongle on this phone; another address = rtl_tcp on your network") },
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(modifier = Modifier.height(6.dp))
 }
 
 private fun baudLabel(rate: Int): String = when (rate) {
