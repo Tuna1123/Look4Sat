@@ -134,8 +134,10 @@ class SettingsRepo(
     }
 
     private fun getSelectedIds(): List<Int> {
-        val selectionString = preferences.getString(keySelectedIds, null)
-        if (selectionString.isNullOrEmpty()) return emptyList()
+        // Never saved yet (fresh install): start with the station's usual satellites.
+        // An empty string is a selection the user cleared on purpose and stays empty.
+        val selectionString = preferences.getString(keySelectedIds, null) ?: return DEFAULT_SELECTION
+        if (selectionString.isEmpty()) return emptyList()
         return selectionString.split(separatorComma).map { it.toInt() }
     }
 
@@ -533,3 +535,17 @@ class SettingsRepo(
     }
     //endregion
 }
+
+/** Satellites selected on a fresh install (TGS list, 55 satellites). */
+private val DEFAULT_SELECTION = listOf(
+    // A-E
+    39087, 39133, 67267, 16908, 61781, 62611, 50466, 62401, 44909, 44903, 67756, 68427, 22825,
+    // F-J
+    67391, 41875, 39030, 60237, 68446, 26700, 49044, 25575, 25544, 26400, 35935, 100470, 24278,
+    // J-P
+    43803, 62391, 40908, 57166, 59051, 26063, 68418, 7530, 63235, 68428, 26931, 14129,
+    // P-T
+    100611, 61747, 61745, 69927, 67290, 61784, 27607, 59112, 66766, 68433, 101134, 101135,
+    // T-V
+    39152, 57172, 101101, 57203, 57189
+)
