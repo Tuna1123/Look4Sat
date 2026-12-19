@@ -81,7 +81,8 @@ class RtlSdrReceiver(
         const val CMD_GAIN = 0x04
         const val CMD_PPM = 0x05
         const val CMD_AGC = 0x08
-        const val CMD_BIAS_TEE = 0x0e
+        /** SDR driver extension: release the dongle and stop serving. */
+        const val CMD_ANDROID_EXIT = 0x7e
     }
 
     private val prefs = context.getSharedPreferences("${context.packageName}_sdr", Context.MODE_PRIVATE)
@@ -124,7 +125,7 @@ class RtlSdrReceiver(
         if (isConnected) return@withContext true
         _state.update { it.copy(isConnecting = true, errorMessage = null) }
         val (host, port) = parseAddress(address())
-        if (host == "127.0.0.1" || host == "localhost") {
+        if (isLocal()) {
             if (!startDriver(port)) {
                 _state.update { it.copy(isConnecting = false, errorMessage = "Install the \"SDR driver\" app ($DRIVER_PACKAGE) for RTL-SDR over USB") }
                 return@withContext false
@@ -145,7 +146,6 @@ class RtlSdrReceiver(
         send(CMD_PPM, s.ppm)
         send(CMD_AGC, 0)
         applyGain(s.gainTenthDb)
-        send(CMD_BIAS_TEE, if (s.biasTee) 1 else 0)
         tunerHz = 0L
         if (targetHz > 0) retune()
         startAudio()
@@ -159,6 +159,7 @@ class RtlSdrReceiver(
         stopRecording()
         readerJob?.cancel()
         readerJob = null
+        send(CMD_ANDROID_EXIT, 0)
         synchronized(lock) {
             runCatching { socket?.close() }
             socket = null; output = null
@@ -226,7 +227,15 @@ class RtlSdrReceiver(
     override fun setBiasTee(enabled: Boolean) {
         prefs.edit().putBoolean("biasTee", enabled).apply()
         _state.update { it.copy(biasTee = enabled) }
-        scope.launch(Dispatchers.IO) { send(CMD_BIAS_TEE, if (enabled) 1 else 0) }
+        // The SDR driver only sets the bias-T when it opens the dongle (its -T argument), never over rtl_tcp:
+        // restart it with the new setting.
+        if (isConnected && isLocal()) {
+            scope.launch {
+                disconnect()
+                delay(1_500)
+                connect()
+            }
+        }
     }
 
     override fun setPpm(ppm: Int) {
@@ -340,7 +349,8 @@ class RtlSdrReceiver(
 
     private fun startDriver(port: Int): Boolean {
         val freq = (targetHz.takeIf { it > 0 } ?: 437_000_000L) - TUNER_OFFSET
-        val uri = Uri.parse("iqsrc://-a 127.0.0.1 -p $port -n 1 -s ${SdrDsp.INPUT_RATE} -f $freq")
+        val bias = if (_state.value.biasTee) 1 else 0
+        val uri = Uri.parse("iqsrc://-a 127.0.0.1 -p $port -n 1 -s ${SdrDsp.INPUT_RATE} -f $freq -T $bias")
         val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
             context.startActivity(intent); true
@@ -382,6 +392,8 @@ class RtlSdrReceiver(
         }
         return true
     }
+
+    private fun isLocal(): Boolean = parseAddress(address()).first.let { it == "127.0.0.1" || it == "localhost" }
 
     private fun parseAddress(value: String): Pair<String, Int> {
         val v = value.trim().ifEmpty { "127.0.0.1:1234" }
