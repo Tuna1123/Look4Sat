@@ -250,6 +250,12 @@ class DataParserTest {
     }
 
     @Test
+    fun `Given T MicroSat-3 temporary ID without follow ID uses the known catalogue number`() = runTest(testDispatcher) {
+        val json = """[{"uuid":"m3","downlink_low":401025000,"mode":"GFSK","norad_cat_id":98246,"norad_follow_id":null}]"""
+        assert(dataParser.parseJSONStream(json.byteInputStream())[0].catnum == 101134)
+    }
+
+    @Test
     fun `Given radio without follow ID keeps its own NORAD ID`() = runTest(testDispatcher) {
         val json = """[{"uuid":"b","downlink_low":401360000,"mode":"GMSK","norad_cat_id":62611,"norad_follow_id":null}]"""
         val radio = dataParser.parseJSONStream(json.byteInputStream())[0]

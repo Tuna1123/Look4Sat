@@ -44,11 +44,19 @@ data class SatRadio(
     fun resolved(): SatRadio {
         val drift = if (downlinkDrifted != null && downlinkLow != null && downlinkDrifted > 0) downlinkDrifted - downlinkLow else 0L
         return copy(
-            catnum = followCatnum?.takeIf { it > 0 } ?: catnum,
+            catnum = followCatnum?.takeIf { it > 0 } ?: KNOWN_FOLLOWS[catnum] ?: catnum,
             downlinkLow = downlinkLow?.plus(drift),
             downlinkHigh = downlinkHigh?.plus(drift),
             followCatnum = null,
             downlinkDrifted = null
+        )
+    }
+
+    companion object {
+        /** Temporary SatNOGS IDs whose real catalogue number SatNOGS has not linked yet. Its own link wins once set. */
+        val KNOWN_FOLLOWS = mapOf(
+            98246 to 101134, // T.MicroSat-3
+            98245 to 101135  // T.MicroSat-4
         )
     }
 }

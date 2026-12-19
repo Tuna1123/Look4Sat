@@ -98,6 +98,8 @@ class SelectionRepo(
     }
 
     override suspend fun saveSelection() = withContext(dispatcher) {
+        // Nothing loaded yet (no satellite data): saving would wipe the stored selection
+        if (currentItems.value.isEmpty()) return@withContext
         val currentSelection = currentItems.value.filter { it.isSelected }.map { it.catnum }
         settingsRepo.setSelectedIds(currentSelection)
     }

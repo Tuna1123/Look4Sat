@@ -74,6 +74,7 @@ class SettingsRepo(
     private val keyFrequencyFormat = "frequencyFormat"
     private val keyFrequencyOffsetHz = "frequencyOffsetHz"
     private val keySelectedIds = "selectedIds"
+    private val keyDefaultSelectionApplied = "tgsDefaultSelectionV1"
     private val keySelectedSatModes = "selectedSatModes"
     private val keyStateOfAutoUpdate = "stateOfAutoUpdate"
     private val keyStateOfSensors = "stateOfSensors"
@@ -134,11 +135,19 @@ class SettingsRepo(
     }
 
     private fun getSelectedIds(): List<Int> {
-        // Never saved yet (fresh install): start with the station's usual satellites.
-        // An empty string is a selection the user cleared on purpose and stays empty.
-        val selectionString = preferences.getString(keySelectedIds, null) ?: return DEFAULT_SELECTION
-        if (selectionString.isEmpty()) return emptyList()
-        return selectionString.split(separatorComma).map { it.toInt() }
+        val selectionString = preferences.getString(keySelectedIds, null).orEmpty()
+        val saved = if (selectionString.isEmpty()) emptyList() else selectionString.split(separatorComma).map { it.toInt() }
+        // Once per install (updates included): add the station's usual satellites to whatever is selected.
+        // Afterwards the user's own choices, clearing them all included, are left alone.
+        if (!preferences.getBoolean(keyDefaultSelectionApplied, false)) {
+            val merged = (saved + DEFAULT_SELECTION).distinct()
+            preferences.edit {
+                putString(keySelectedIds, merged.joinToString(separatorComma))
+                putBoolean(keyDefaultSelectionApplied, true)
+            }
+            return merged
+        }
+        return saved
     }
 
     private fun getSelectedSatModes(): List<String> {
